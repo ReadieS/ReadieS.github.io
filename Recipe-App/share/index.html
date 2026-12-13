@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Recipe Box</title>
+<meta name="description" content="Someone shared recipes with you from Recipe Box." />
+<style>
+  :root { --bg:#fbf7f2; --surface:#fff; --text:#1f1a17; --muted:#7a6f66; --border:#ebe1d7; --accent:#e4572e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16120f; --surface:#211b17; --text:#f5efe9; --muted:#a89c92; --border:#362d27; --accent:#ff7a50; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:32px 16px 48px; }
+  .logo { width:56px; height:56px; border-radius:16px; background:var(--accent); display:grid; place-items:center; color:#fff; font-size:28px; }
+  .eyebrow { color:var(--accent); font-weight:700; font-size:12px; letter-spacing:.1em; text-transform:uppercase; margin:20px 0 2px; }
+  h1 { font-size:28px; line-height:1.15; margin:0 0 18px; letter-spacing:-.02em; }
+  .list { display:flex; flex-direction:column; gap:8px; margin-bottom:22px; }
+  .row { display:flex; gap:12px; align-items:center; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:8px; }
+  .row img { width:56px; height:56px; border-radius:12px; object-fit:cover; background:var(--border); flex:none; }
+  .row b { display:block; font-size:14px; }
+  .row small { color:var(--muted); }
+  .btn { display:flex; align-items:center; justify-content:center; height:54px; border-radius:16px; background:var(--accent); color:#fff; font-weight:800; font-size:16px; text-decoration:none; }
+  .alt { margin-top:14px; text-align:center; color:var(--muted); font-size:14px; }
+  .alt a { color:var(--accent); font-weight:700; }
+  code { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:8px; display:block; word-break:break-all; font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">🍲</div>
+  <p class="eyebrow">Shared with you</p>
+  <h1 id="title">Recipe Box</h1>
+  <div class="list" id="list"></div>
+  <a class="btn" id="open" href="#">Open in Recipe Box</a>
+  <p class="alt">Don't have the app? Install it with <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> using
+    <a href="https://github.com/ReadieS/Recipe-App/releases/latest">github.com/ReadieS/Recipe-App</a>.</p>
+  <p class="alt">If the button doesn't work, copy this link and open Recipe Box (it'll offer to open it), or paste it under <b>Saved → Open link</b>:
+    <code id="raw"></code></p>
+</main>
+<script>
+  const params = new URLSearchParams(location.hash.slice(1));
+  // Only pass through the known share parameters, re-encoded, so a crafted link
+  // can't inject extra intent fields (e.g. a fallback URL to another website).
+  const clean = new URLSearchParams();
+  const idList = /^[0-9]{1,4}(,[0-9]{1,4}){0,49}$/;
+  if (idList.test(params.get('r') || '')) clean.set('r', params.get('r'));
+  if (idList.test(params.get('c') || '')) clean.set('c', params.get('c'));
+  if (params.get('n')) clean.set('n', params.get('n').slice(0, 60));
+  if (/^[0-9]{1,2}$/.test(params.get('s') || '')) clean.set('s', params.get('s'));
+  if (/^[A-Za-z0-9_-]{1,8000}$/.test(params.get('x') || '')) clean.set('x', params.get('x'));
+  const hash = clean.toString(); // URLSearchParams encodes '#', ';' etc.
+  document.getElementById('raw').textContent = location.origin + location.pathname + (hash ? '#' + hash : '');
+  // Android intent URL: opens the app if installed, otherwise stays on this page (no fallback URL).
+  const intent = 'intent://open?' + hash + '#Intent;scheme=recipebox;package=com.readies.recipebox;end';
+  const isAndroid = /android/i.test(navigator.userAgent);
+  document.getElementById('open').href = isAndroid ? intent : 'recipebox://open?' + hash;
+
+  let ids = clean.get('r') ? [clean.get('r')] : (clean.get('c') || '').split(',').filter(Boolean);
+  let title = clean.get('r') ? 'A recipe for you' : (clean.get('n') || 'A recipe combination');
+  if (clean.get('x')) {
+    try {
+      const b = clean.get('x').replace(/-/g, '+').replace(/_/g, '/');
+      const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b + '==='.slice((b.length + 3) % 4)), (c) => c.charCodeAt(0))));
+      ids = [...(d.f || []), ...((d.c || []).flatMap((c) => c[2] || []))].filter((v, i, a) => a.indexOf(v) === i);
+      const parts = [];
+      if ((d.f || []).length) parts.push(d.f.length + ' favourites');
+      if ((d.c || []).length) parts.push(d.c.length + ' combinations');
+      title = (d.o ? d.o + "'s" : 'A') + ' Recipe Box collection' + (parts.length ? ' (' + parts.join(' + ') + ')' : '');
+    } catch (e) { /* ignore */ }
+  }
+  document.getElementById('title').textContent = title;
+  const base = 'https://raw.githubusercontent.com/ReadieS/Recipe-App/HEAD/recipes/';
+  fetch(base + 'catalog.json').then(r => r.json()).then(cat => {
+    const byId = Object.fromEntries(cat.recipes.map(r => [r.id, r]));
+    const list = document.getElementById('list');
+    for (const id of ids) {
+      const r = byId[id]; if (!r) continue;
+      const row = document.createElement('div'); row.className = 'row';
+      const img = document.createElement('img'); if (r.image) img.src = base + r.image; img.alt = '';
+      const txt = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = r.title;
+      const s = document.createElement('small'); s.textContent = [r.nutrition && r.nutrition.calories ? r.nutrition.calories + ' kcal' : '', r.time ? r.time + ' min' : ''].filter(Boolean).join(' · ');
+      txt.append(b, s); row.append(img, txt); list.append(row);
+    }
+  }).catch(() => {});
+</script>
+</body>
+</html>
